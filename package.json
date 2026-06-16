@@ -1,0 +1,23 @@
+{
+  "name": "loop-engineering",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A hand-built loop-engineering agent for learning harness + loop engineering",
+  "scripts": {
+    "loop:mock": "tsx src/cli.ts run --mock",
+    "loop:live": "tsx src/cli.ts run --live",
+    "reset": "bash scripts/reset-sandbox.sh",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.3",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.9"
+  },
+  "dependencies": {
+    "openai": "^6.42.0"
+  }
+}
