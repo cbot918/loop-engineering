@@ -2,7 +2,7 @@ import { runSandboxTests } from "./verify.js";
 import { runHarness } from "../harness/runHarness.js";
 import { buildSystemPrompt } from "../harness/systemPrompt.js";
 import { loadState, recentMemory, saveState } from "./state.js";
-import { MAX_ITERATIONS, SANDBOX_DIR, TARGET_FILE, TEST_FILE } from "../config.js";
+import { MAX_ITERATIONS, MODEL, SANDBOX_DIR, TARGET_FILE, TEST_FILE } from "../config.js";
 import type { ChatMessage } from "../harness/types.js";
 import type { Mode } from "../model.js";
 
@@ -17,6 +17,7 @@ export async function runLoop(mode: Mode): Promise<void> {
   const state = loadState(goal);
 
   console.log(`\n=== Loop-engineering lab — mode: ${mode} ===`);
+  if (mode === "live") console.log(`🌐 model: ${MODEL} via OpenRouter`);
   console.log(`📓 memory: ${state.iterations.length} prior iteration(s) on record (status: ${state.status})`);
   state.status = "in_progress";
 

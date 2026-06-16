@@ -54,7 +54,7 @@ Use a tool-calling-capable model (e.g. `openai/gpt-4o-mini`, `anthropic/claude-3
 | Verifiable stop condition (`/goal`) + verification separation | [`src/loop/verify.ts`](src/loop/verify.ts) |
 | Persistent context / house rules (AGENTS.md) | [`AGENTS.md`](AGENTS.md) |
 | State / memory (the repo remembers) | [`src/loop/state.ts`](src/loop/state.ts) → `LOOP_STATE.md` |
-| Enforcement layer (hooks + permissions) | _L4 — coming next_ |
+| Enforcement layer (hooks + permissions) | [`src/harness/hooks.ts`](src/harness/hooks.ts) + [`permissions.ts`](src/harness/permissions.ts) |
 | Generator/evaluator split (verification sub-agent) | _L5 — coming next_ |
 
-Built level by level (L0–L5). Done: L0 (inner harness loop), L1 (outer loop + verifier), L2 (state/memory). Next: L3 live, L4 hooks/permissions, L5 verification sub-agent.
+Built level by level (L0–L5). Done: L0 (inner harness loop), L1 (outer loop + verifier), L2 (state/memory), L3 (live via OpenRouter), L4 (hooks/permissions). Next: L5 verification sub-agent.

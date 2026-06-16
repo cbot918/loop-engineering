@@ -44,7 +44,7 @@ export async function runHarness(
     for (const call of calls) {
       const preview = (call.function.arguments ?? "").slice(0, 80);
       log(`  🔧 ${call.function.name}(${preview})`);
-      const toolMsg = await dispatch(call, ctx);
+      const toolMsg = await dispatch(call, ctx, log);
       const content = toolMsg.role === "tool" ? toolMsg.content : "";
       log(`     ↳ ${firstLine(content)}`);
       messages.push(toolMsg);
