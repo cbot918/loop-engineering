@@ -53,8 +53,8 @@ Use a tool-calling-capable model (e.g. `openai/gpt-4o-mini`, `anthropic/claude-3
 | Loop engineering: discover→act→verify→iterate | [`src/loop/runLoop.ts`](src/loop/runLoop.ts) |
 | Verifiable stop condition (`/goal`) + verification separation | [`src/loop/verify.ts`](src/loop/verify.ts) |
 | Persistent context / house rules (AGENTS.md) | [`AGENTS.md`](AGENTS.md) |
-| State / memory (the repo remembers) | _L2 — coming next_ |
+| State / memory (the repo remembers) | [`src/loop/state.ts`](src/loop/state.ts) → `LOOP_STATE.md` |
 | Enforcement layer (hooks + permissions) | _L4 — coming next_ |
 | Generator/evaluator split (verification sub-agent) | _L5 — coming next_ |
 
-Built level by level (L0–L5). L0 (inner harness loop) and L1 (outer loop + verifier) are done; L2 state, L3 live, L4 hooks/permissions, L5 verification sub-agent are next.
+Built level by level (L0–L5). Done: L0 (inner harness loop), L1 (outer loop + verifier), L2 (state/memory). Next: L3 live, L4 hooks/permissions, L5 verification sub-agent.
