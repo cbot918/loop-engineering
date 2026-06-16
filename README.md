@@ -36,9 +36,8 @@ code running for real. That boundary (`src/model.ts`) is exactly Addy's point:
 
 ```bash
 cp .env.example .env   # then set OPENROUTER_API_KEY and OPENROUTER_MODEL
-npm run reset
-set -a && source .env && set +a
-npm run loop:live      # a real model fixes the bugs
+npm run reset          # put the sandbox back into its broken state
+npm run loop:live      # .env auto-loads; a real model fixes the bugs
 ```
 
 Use a tool-calling-capable model (e.g. `openai/gpt-4o-mini`, `anthropic/claude-3.5-sonnet`).

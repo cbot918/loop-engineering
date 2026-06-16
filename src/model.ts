@@ -19,7 +19,11 @@ export async function chat(
 
 async function liveChat(messages: ChatMessage[], tools: ToolDef[]): Promise<Completion> {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set (required for --live).");
+  if (!apiKey) {
+    throw new Error(
+      "OPENROUTER_API_KEY is not set — add it to .env (auto-loaded) or export it before running --live.",
+    );
+  }
 
   // Dynamic import so mock runs need zero dependencies installed.
   const { default: OpenAI } = await import("openai");
