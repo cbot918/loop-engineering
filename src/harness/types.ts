@@ -28,3 +28,7 @@ export interface Completion {
   tool_calls?: ToolCall[];
   finish_reason: "stop" | "tool_calls";
 }
+
+// Why we're calling the model: the generator that does the work, or the
+// independent evaluator that reviews it (L5 generator/evaluator split).
+export type Purpose = "generate" | "evaluate";

@@ -1,4 +1,5 @@
 import { runSandboxTests } from "./verify.js";
+import { evaluateChange, computeDiff } from "./evaluate.js";
 import { runHarness } from "../harness/runHarness.js";
 import { buildSystemPrompt } from "../harness/systemPrompt.js";
 import { loadState, recentMemory, saveState } from "./state.js";
@@ -7,82 +8,93 @@ import type { ChatMessage } from "../harness/types.js";
 import type { Mode } from "../model.js";
 
 // ★ THE OUTER LOOP (loop engineering) ★
-//   discover -> act (run the harness) -> verify -> persist state -> decide stop -> iterate
+//   discover → act (generator harness) → verify (tests) → review (evaluator) →
+//   persist state → decide stop → iterate
+// "Done" now means BOTH the hard verifier (tests green) AND the independent
+// evaluator sub-agent approving the diff.
 export async function runLoop(mode: Mode): Promise<void> {
   const ctx: { sandboxDir: string } = { sandboxDir: SANDBOX_DIR };
   const systemPrompt = await buildSystemPrompt();
-  const goal = `Make the sandbox test suite (${TEST_FILE}) pass by fixing ${TARGET_FILE}.`;
+  const goal = `Make the sandbox test suite (${TEST_FILE}) pass by fixing ${TARGET_FILE}, and pass review.`;
 
-  // MEMORY: load what prior runs recorded. The model remembers nothing; the repo does.
   const state = loadState(goal);
-
   console.log(`\n=== Loop-engineering lab — mode: ${mode} ===`);
   if (mode === "live") console.log(`🌐 model: ${MODEL} via OpenRouter`);
   console.log(`📓 memory: ${state.iterations.length} prior iteration(s) on record (status: ${state.status})`);
   state.status = "in_progress";
 
+  let reviewFeedback: string | null = null;
+
   for (let i = 1; i <= MAX_ITERATIONS; i++) {
-    const n = state.iterations.length + 1; // iteration number continues across runs
+    const n = state.iterations.length + 1;
     console.log(`\n──────── iteration ${n} (this run ${i}/${MAX_ITERATIONS}) ────────`);
 
-    // 1) DISCOVER — the independent verifier reads the current state of the world.
+    // 1) DISCOVER
     const before = runSandboxTests(SANDBOX_DIR);
     console.log(`🔎 verify(before): ${before.passed ? "GREEN ✅" : "RED ❌"}`);
-    if (before.passed) {
-      console.log(`\n🎉 Tests already pass — goal met.\n`);
-      state.status = "done";
-      await saveState(state);
-      return;
+
+    // 2) ACT — run the generator if tests are red OR a reviewer asked for changes.
+    const needsWork = !before.passed || reviewFeedback !== null;
+    let after = before;
+    let summary = "no change needed";
+
+    if (needsWork) {
+      const memory = recentMemory(state);
+      if (memory) console.log(`📓 injecting ${Math.min(state.iterations.length, 5)} prior attempt(s)`);
+      if (reviewFeedback) console.log(`↩️ addressing reviewer feedback from last round`);
+
+      const userPrompt = [
+        `Make the tests pass by fixing ${TARGET_FILE}.`,
+        reviewFeedback ? `\n## Reviewer feedback to address\n${reviewFeedback}\n` : "",
+        memory ? `\n## Memory from earlier attempts (the repo remembers, you don't)\n${memory}\n` : "",
+        `Current output of ${TEST_FILE}:`,
+        "```",
+        before.output.slice(0, 2000),
+        "```",
+      ].join("\n");
+
+      console.log(`🛠️  harness (generator): running the agent…`);
+      const result = await runHarness(mode, systemPrompt, userPrompt, ctx, (line) => console.log(line));
+      reviewFeedback = null; // consumed
+
+      after = runSandboxTests(SANDBOX_DIR);
+      console.log(`🔎 verify(after): ${after.passed ? "GREEN ✅" : "RED ❌"}`);
+      summary = lastAssistantText(result.messages) ?? `${result.turns} turn(s)`;
     }
 
-    // MEMORY → PROMPT: re-hydrate the forgetful model with what's been tried.
-    const memory = recentMemory(state);
-    if (memory) {
-      console.log(`📓 injecting ${Math.min(state.iterations.length, 5)} prior attempt(s) into the agent prompt`);
-    }
-
-    // 2) ACT — run the inner harness (the agent) once.
-    const userPrompt = [
-      `The tests are failing. Make them pass by fixing ${TARGET_FILE}.`,
-      memory
-        ? `\n## Memory from earlier attempts (you don't remember these — the repo does)\n${memory}\n`
-        : "",
-      `Current output of ${TEST_FILE}:`,
-      "```",
-      before.output.slice(0, 2000),
-      "```",
-    ].join("\n");
-
-    console.log(`🛠️  harness: running the agent…`);
-    const result = await runHarness(mode, systemPrompt, userPrompt, ctx, (line) => console.log(line));
-
-    // 3) VERIFY — re-run the independent check. This (not the model) decides "done".
-    const after = runSandboxTests(SANDBOX_DIR);
-    console.log(`🔎 verify(after): ${after.passed ? "GREEN ✅" : "RED ❌"}`);
-
-    // PERSIST — record this iteration so a future process can pick up where we left off.
+    // PERSIST this iteration.
     state.iterations.push({
       n,
       at: new Date().toISOString(),
       before: before.passed ? "GREEN" : "RED",
       after: after.passed ? "GREEN" : "RED",
-      summary: lastAssistantText(result.messages) ?? `${result.turns} turn(s), no summary`,
+      summary,
     });
     await saveState(state);
     console.log(`📓 wrote LOOP_STATE.md (iteration ${n} recorded)`);
 
-    // 4) STOP? — the verifiable stop condition (Addy's /goal).
-    if (after.passed) {
-      console.log(`\n🎉 All tests pass after iteration ${n}. Loop terminating.\n`);
+    // 3) Still red → iterate (the loop's whole point).
+    if (!after.passed) continue;
+
+    // 4) REVIEW — tests pass, but the writer doesn't get to declare victory.
+    console.log(`🧑‍⚖️ tests GREEN — asking the evaluator sub-agent to review the diff…`);
+    const verdict = await evaluateChange(mode, computeDiff(), (line) => console.log(line));
+
+    // 5) STOP? — done only when tests pass AND the evaluator approves.
+    if (verdict.approved) {
+      console.log(`\n🎉 Tests GREEN and evaluator APPROVED after iteration ${n}. Goal met.\n`);
       state.status = "done";
       await saveState(state);
       return;
     }
+
+    console.log(`↩️ evaluator requested changes — looping back to the generator.`);
+    reviewFeedback = verdict.line;
   }
 
   state.status = "stopped";
   await saveState(state);
-  console.log(`\n⛔ Reached MAX_ITERATIONS (${MAX_ITERATIONS}) this run without going green.\n`);
+  console.log(`\n⛔ Reached MAX_ITERATIONS (${MAX_ITERATIONS}) without a green + approved result.\n`);
 }
 
 function lastAssistantText(messages: ChatMessage[]): string | null {

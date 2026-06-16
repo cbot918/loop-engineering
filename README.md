@@ -55,6 +55,28 @@ Use a tool-calling-capable model (e.g. `openai/gpt-4o-mini`, `anthropic/claude-3
 | Persistent context / house rules (AGENTS.md) | [`AGENTS.md`](AGENTS.md) |
 | State / memory (the repo remembers) | [`src/loop/state.ts`](src/loop/state.ts) → `LOOP_STATE.md` |
 | Enforcement layer (hooks + permissions) | [`src/harness/hooks.ts`](src/harness/hooks.ts) + [`permissions.ts`](src/harness/permissions.ts) |
-| Generator/evaluator split (verification sub-agent) | _L5 — coming next_ |
+| Generator/evaluator split (verification sub-agent) | [`src/loop/evaluate.ts`](src/loop/evaluate.ts) |
 
-Built level by level (L0–L5). Done: L0 (inner harness loop), L1 (outer loop + verifier), L2 (state/memory), L3 (live via OpenRouter), L4 (hooks/permissions). Next: L5 verification sub-agent.
+All six levels are built: L0 inner harness loop · L1 outer loop + verifier · L2 state/memory ·
+L3 live via OpenRouter · L4 hooks/permissions · L5 evaluator sub-agent.
+
+## Two demos to watch
+
+```bash
+# The enforcement layer blocking a cheat (edit tests) and an escape (write outside sandbox):
+npm run reset && npx tsx src/demos/enforcement.ts
+
+# The generator/evaluator loop: force the reviewer to reject once, then watch it re-loop:
+npm run reset && EVAL_FORCE_REJECT=1 npm run loop:mock
+```
+
+"Done" means tests GREEN **and** the independent evaluator approving the diff —
+the agent that wrote the change does not get to grade it.
+
+## Extend it (ideas)
+
+- Add a real `bash` tool and a `preToolUse` rule blocking `rm -rf` / `git push --force`.
+- Trim/compact the message array in `runHarness` when it grows (context management).
+- Run each attempt in a git worktree so parallel agents don't collide.
+- Drive the loop on a schedule (an "automation") and triage results into `LOOP_STATE.md`.
+- Make the sandbox a multi-file repo with harder bugs so the outer loop takes several iterations.

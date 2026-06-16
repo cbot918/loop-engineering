@@ -1,4 +1,4 @@
-import type { ChatMessage, Completion, ToolDef } from "./harness/types.js";
+import type { ChatMessage, Completion, Purpose, ToolDef } from "./harness/types.js";
 import { TARGET_FILE } from "./config.js";
 
 // A scripted "model": it ignores the prompt and walks a fixed plan.
@@ -19,6 +19,8 @@ export function isEven(n) {
   return n % 2 === 0;
 }
 `;
+
+let evalCalls = 0; // lets the demo reject once via EVAL_FORCE_REJECT
 
 function call(step: number, name: string, args: Record<string, unknown>): Completion {
   return {
@@ -43,10 +45,29 @@ function stepNarration(name: string): string {
   }
 }
 
-export async function mockChat(messages: ChatMessage[], _tools: ToolDef[]): Promise<Completion> {
-  // Step = how many assistant turns have already happened this harness run.
-  const step = messages.filter((m) => m.role === "assistant").length;
+export async function mockChat(
+  messages: ChatMessage[],
+  _tools: ToolDef[],
+  purpose: Purpose = "generate",
+): Promise<Completion> {
+  // The evaluator sub-agent (L5): a separate, tool-less judgement call.
+  if (purpose === "evaluate") {
+    evalCalls++;
+    if (process.env.EVAL_FORCE_REJECT && evalCalls === 1) {
+      return {
+        content: "REQUEST_CHANGES — the fix is correct, but add a short comment above each function.",
+        finish_reason: "stop",
+      };
+    }
+    return {
+      content:
+        "APPROVE — the change corrects add/multiply/isEven in the source and leaves the tests untouched.",
+      finish_reason: "stop",
+    };
+  }
 
+  // The generator: step = how many assistant turns have happened this harness run.
+  const step = messages.filter((m) => m.role === "assistant").length;
   switch (step) {
     case 0:
       return call(step, "read_file", { path: TARGET_FILE });

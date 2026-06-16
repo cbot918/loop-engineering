@@ -1,4 +1,4 @@
-import type { ChatMessage, Completion, ToolDef } from "./harness/types.js";
+import type { ChatMessage, Completion, Purpose, ToolDef } from "./harness/types.js";
 import { mockChat } from "./mockModel.js";
 import { MODEL, OPENROUTER_BASE_URL, SITE_TITLE, SITE_URL } from "./config.js";
 
@@ -7,8 +7,14 @@ export type Mode = "mock" | "live";
 // ★ THE MODEL / HARNESS BOUNDARY ★
 // Everything above this function is our harness (real code, runs in both modes).
 // Below the boundary is the swappable engine: a script (mock) or OpenRouter (live).
-export async function chat(mode: Mode, messages: ChatMessage[], tools: ToolDef[]): Promise<Completion> {
-  return mode === "mock" ? mockChat(messages, tools) : liveChat(messages, tools);
+// `purpose` lets a single engine serve both the generator and the evaluator (L5).
+export async function chat(
+  mode: Mode,
+  messages: ChatMessage[],
+  tools: ToolDef[],
+  purpose: Purpose = "generate",
+): Promise<Completion> {
+  return mode === "mock" ? mockChat(messages, tools, purpose) : liveChat(messages, tools);
 }
 
 async function liveChat(messages: ChatMessage[], tools: ToolDef[]): Promise<Completion> {
@@ -23,13 +29,14 @@ async function liveChat(messages: ChatMessage[], tools: ToolDef[]): Promise<Comp
 
   const client = new OpenAI({ baseURL: OPENROUTER_BASE_URL, apiKey, defaultHeaders });
 
-  const res = await client.chat.completions.create({
-    model: MODEL,
-    messages: messages as any,
-    tools: tools as any,
-    tool_choice: "auto",
-  });
+  const params: Record<string, unknown> = { model: MODEL, messages: messages as any };
+  if (tools.length > 0) {
+    // The evaluator calls with no tools (a plain judgement); the generator passes tools.
+    params.tools = tools;
+    params.tool_choice = "auto";
+  }
 
+  const res = await client.chat.completions.create(params as any);
   const choice = res.choices[0];
   const msg = choice.message;
   return {
